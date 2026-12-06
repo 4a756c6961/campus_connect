@@ -49,10 +49,10 @@ class ProfileService {
 
     final downloadUrl = await storageRef.getDownloadURL();
 
-    await _firestore.collection('users').doc(user.uid).set({
+    await _firestore.collection('users').doc(user.uid).update({
       'photoUrl': downloadUrl,
       'updatedAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+    });
 
     return downloadUrl;
   }
@@ -101,6 +101,11 @@ class ProfileService {
 
     final userDocRef = _firestore.collection('users').doc(user.uid);
     final userDoc = await userDocRef.get();
+
+    if (!userDoc.exists) {
+      throw StateError('Das Benutzerprofil existiert nicht.');
+    }
+
     final data = userDoc.data();
 
     final trimmedDisplayName = displayName.trim();
@@ -117,14 +122,13 @@ class ProfileService {
       cohort: trimmedCohort,
     );
 
-    await userDocRef.set({
+    await userDocRef.update({
       'displayName': trimmedDisplayName,
       'bio': trimmedBio,
       'location': trimmedLocation,
       'cohort': trimmedCohort,
-      'email': user.email,
       'updatedAt': FieldValue.serverTimestamp(),
       'searchTerms': searchTerms,
-    }, SetOptions(merge: true));
+    });
   }
 }
