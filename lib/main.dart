@@ -4,17 +4,22 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_core/firebase_core.dart';
+
 import 'firebase_options.dart';
+
 import 'package:giphy_flutter_sdk/giphy_flutter_sdk.dart';
+
 import 'providers/auth.dart';
 import 'screens/auth_gate.dart';
 import 'screens/auth_screen.dart';
 import 'screens/main_navigation_screen.dart';
 import 'providers/theme_provider.dart';
-import 'package:firebase_messaging/firebase_messaging.dart';
-import 'services/push_notification_service.dart';
-import 'package:campus_connect/config/firebase_emulator_config.dart';
 
+import 'package:firebase_messaging/firebase_messaging.dart';
+
+import 'services/push_notification_service.dart';
+
+import 'package:campus_connect/config/firebase_emulator_config.dart';
 
 void _configureGiphy() {
   try {
@@ -47,34 +52,39 @@ void _configureGiphy() {
 }
 
 @pragma('vm:entry-point')
-Future<void> _firebaseMessagingBackgroundHandler(
-  RemoteMessage message,
-) async {
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
-   FirebaseMessaging.onBackgroundMessage(
-    _firebaseMessagingBackgroundHandler,
-  );
-
-  debugPrint(
-    'Push-Nachricht im Hintergrund erhalten: ${message.messageId}',
-  );
+  debugPrint('Push-Nachricht im Hintergrund erhalten: ${message.messageId}');
 }
-
-
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  // Emulatorbetrieb nur in Debug-Builds zulassen.
+  if (useFirebaseEmulators && !kDebugMode) {
+    throw StateError('Emulatorbetrieb ist nur im Debug-Modus erlaubt.');
+  }
 
+  // Firebase genau einmal initialisieren.
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+
+  // Emulatoren vor der Nutzung der Firebase-Dienste konfigurieren.
   await configureFirebaseEmulators();
 
-  if (!useFirebaseEmulators) {
+  if (useFirebaseEmulators) {
+    final options = Firebase.app().options;
+
+    debugPrint('🧪 Firebase-Projekt: ${options.projectId}');
+    debugPrint('🧪 Storage-Bucket: ${options.storageBucket}');
+
+    if (options.projectId != 'campusconnect-3f38d') {
+      throw StateError('Unerwartetes Firebase-Projekt im Emulator-Modus!');
+    }
+  } else {
+    // Firebase Messaging nur im normalen Betrieb aktivieren.
+    FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+
     final pushNotificationService = PushNotificationService();
     pushNotificationService.initialize();
   }
@@ -91,12 +101,8 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider<Auth>(
-          create: (_) => Auth(),
-        ),
-        ChangeNotifierProvider<ThemeProvider>(
-          create: (_) => ThemeProvider(),
-        ),
+        ChangeNotifierProvider<Auth>(create: (_) => Auth()),
+        ChangeNotifierProvider<ThemeProvider>(create: (_) => ThemeProvider()),
       ],
       child: Consumer<ThemeProvider>(
         builder: (context, themeProvider, child) {

@@ -333,7 +333,7 @@ class PostCard extends StatelessWidget {
     final controller = TextEditingController(text: text);
     bool saving = false;
 
-    await showDialog(
+    final route = DialogRoute<void>(
       context: parentContext,
       builder: (dialogContext) {
         return StatefulBuilder(
@@ -407,7 +407,8 @@ class PostCard extends StatelessWidget {
         );
       },
     );
-
+    await Navigator.of(parentContext, rootNavigator: true).push(route);
+    await route.completed;
     controller.dispose();
   }
 

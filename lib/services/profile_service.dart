@@ -45,7 +45,10 @@ class ProfileService {
         .child(user.uid)
         .child('profile.jpg');
 
-    await storageRef.putFile(imageFile);
+    await storageRef.putFile(
+      imageFile,
+      SettableMetadata(contentType: 'image/jpeg'),
+    );
 
     final downloadUrl = await storageRef.getDownloadURL();
 
@@ -72,7 +75,12 @@ class ProfileService {
 
     if (photoUrl != null && photoUrl.isNotEmpty) {
       try {
-        final imageRef = _storage.refFromURL(photoUrl);
+        final imageRef = _storage
+            .ref()
+            .child('profile_images')
+            .child(user.uid)
+            .child('profile.jpg');
+
         await imageRef.delete();
       } on FirebaseException catch (e) {
         if (e.code != 'object-not-found') {
