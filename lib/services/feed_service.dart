@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
@@ -36,78 +37,76 @@ class FeedService {
   }
 
   Future<void> addPost(
-  String text, {
-  SelectedGif? gif,
-  List<String> tags = const [],
-  Uint8List? imageBytes,
-}) async {
-  final user = _auth.currentUser;
+    String text, {
+    SelectedGif? gif,
+    List<String> tags = const [],
+    Uint8List? imageBytes,
+  }) async {
+    final user = _auth.currentUser;
 
-  if (user == null) {
-    throw Exception('Kein eingeloggter Benutzer gefunden.');
+    if (user == null) {
+      throw Exception('Kein eingeloggter Benutzer gefunden.');
+    }
+
+    final trimmed = text.trim();
+
+    if (trimmed.isEmpty && gif == null && imageBytes == null) {
+      throw Exception('Der Beitrag darf nicht leer sein.');
+    }
+
+    final displayName = await _getDisplayName(user);
+    final photoUrl = await _getPhotoUrl(user);
+
+    // Wir erzeugen die Dokument-ID schon vor dem Speichern.
+    // Dadurch können Post und Bild denselben eindeutigen Pfad verwenden.
+    final postRef = _firestore.collection('posts').doc();
+
+    String? imageUrl;
+
+    if (imageBytes != null) {
+      imageUrl = await _uploadPostImage(
+        userId: user.uid,
+        postId: postRef.id,
+        imageBytes: imageBytes,
+      );
+    }
+
+    await postRef.set({
+      'text': trimmed,
+      'userId': user.uid,
+      'userEmail': user.email,
+      'userName': displayName,
+      'photoUrl': photoUrl,
+      'createdAt': FieldValue.serverTimestamp(),
+      'editedAt': null,
+      'gif': gif?.toMap(),
+      'imageUrl': imageUrl,
+      'tags': tags,
+    });
   }
 
-  final trimmed = text.trim();
+  Future<String> _uploadPostImage({
+    required String userId,
+    required String postId,
+    required Uint8List imageBytes,
+  }) async {
+    final imageRef = _storage
+        .ref()
+        .child('post_images')
+        .child(userId)
+        .child('$postId.jpg');
 
-  if (trimmed.isEmpty && gif == null && imageBytes == null) {
-    throw Exception('Der Beitrag darf nicht leer sein.');
-  }
-
-  final displayName = await _getDisplayName(user);
-  final photoUrl = await _getPhotoUrl(user);
-
-  // Wir erzeugen die Dokument-ID schon vor dem Speichern.
-  // Dadurch können Post und Bild denselben eindeutigen Pfad verwenden.
-  final postRef = _firestore.collection('posts').doc();
-
-  String? imageUrl;
-
-  if (imageBytes != null) {
-    imageUrl = await _uploadPostImage(
-      userId: user.uid,
-      postId: postRef.id,
-      imageBytes: imageBytes,
+    await imageRef.putData(
+      imageBytes,
+      SettableMetadata(
+        contentType: 'image/jpeg',
+        customMetadata: {'userId': userId, 'postId': postId},
+      ),
     );
+
+    return imageRef.getDownloadURL();
   }
 
-  await postRef.set({
-    'text': trimmed,
-    'userId': user.uid,
-    'userEmail': user.email,
-    'userName': displayName,
-    'photoUrl': photoUrl,
-    'createdAt': FieldValue.serverTimestamp(),
-    'editedAt': null,
-    'gif': gif?.toMap(),
-    'imageUrl': imageUrl,
-    'tags': tags,
-  });
-}
-
-Future<String> _uploadPostImage({
-  required String userId,
-  required String postId,
-  required Uint8List imageBytes,
-}) async {
-  final imageRef = _storage
-      .ref()
-      .child('post_images')
-      .child(userId)
-      .child('$postId.jpg');
-
-  await imageRef.putData(
-    imageBytes,
-    SettableMetadata(
-      contentType: 'image/jpeg',
-      customMetadata: {
-        'userId': userId,
-        'postId': postId,
-      },
-    ),
-  );
-
-  return imageRef.getDownloadURL();
-}
   Future<void> addComment({
     required String postId,
     required String text,
@@ -125,18 +124,16 @@ Future<String> _uploadPostImage({
     final displayName = await _getDisplayName(user);
     final photoUrl = await _getPhotoUrl(user);
 
-    await _firestore
-        .collection('posts')
-        .doc(postId)
-        .collection('comments')
-        .add({
-          'text': trimmed,
-          'userId': user.uid,
-          'userEmail': user.email,
-          'authorName': displayName,
-          'photoUrl': photoUrl,
-          'createdAt': FieldValue.serverTimestamp(),
-        });
+    await _firestore.collection('posts').doc(postId).collection('comments').add(
+      {
+        'text': trimmed,
+        'userId': user.uid,
+        'userEmail': user.email,
+        'authorName': displayName,
+        'photoUrl': photoUrl,
+        'createdAt': FieldValue.serverTimestamp(),
+      },
+    );
   }
 
   Future<bool> toggleLike(String postId) async {
@@ -259,6 +256,18 @@ Future<String> _uploadPostImage({
 
     batch.delete(postRef);
 
+    final imageUrl = data['imageUrl'];
+    if (imageUrl is String && imageUrl.isNotEmpty) {
+      final imageRef = _storage.ref('post_images/${user.uid}/$postId.jpg');
+
+      try {
+        await imageRef.delete();
+      } on FirebaseException catch (error) {
+        if (error.code != 'object-not-found') {
+          rethrow;
+        }
+      }
+    }
     await batch.commit();
   }
 

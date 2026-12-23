@@ -1,4 +1,3 @@
-import 'package:characters/characters.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -27,6 +26,8 @@ class PostCard extends StatelessWidget {
   final ValueChanged<String>? onTagTap;
   final VoidCallback? onHidePost;
   final VoidCallback? onReportPost;
+  final bool isPinned;
+  final VoidCallback? onTogglePin;
 
   const PostCard({
     super.key,
@@ -50,22 +51,26 @@ class PostCard extends StatelessWidget {
     this.onReportPost,
     this.onTagTap,
     this.tags = const [],
+    this.isPinned = false,
+    this.onTogglePin,
   });
 
   @override
   Widget build(BuildContext context) {
-    final currentUser = FirebaseAuth.instance.currentUser;
-    final isOwner = currentUser?.uid == userId;
+    final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+
+    final isOwner = currentUserId != null && currentUserId == userId;
 
     final hasPhoto = photoUrl.trim().isNotEmpty;
 
-    final initial =
-        authorName.trim().isNotEmpty
-            ? authorName.trim().characters.first.toUpperCase()
-            : '?';
+    final initial = authorName.trim().isNotEmpty
+        ? authorName.trim().characters.first.toUpperCase()
+        : '?';
 
-    final visibleTags =
-        tags.map((tag) => tag.trim()).where((tag) => tag.isNotEmpty).toList();
+    final visibleTags = tags
+        .map((tag) => tag.trim())
+        .where((tag) => tag.isNotEmpty)
+        .toList();
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -81,8 +86,9 @@ class PostCard extends StatelessWidget {
                   behavior: HitTestBehavior.opaque,
                   onTap: onAuthorTap,
                   child: CircleAvatar(
-                    backgroundImage:
-                        hasPhoto ? NetworkImage(photoUrl.trim()) : null,
+                    backgroundImage: hasPhoto
+                        ? NetworkImage(photoUrl.trim())
+                        : null,
                     child: hasPhoto ? null : Text(initial),
                   ),
                 ),
@@ -110,6 +116,18 @@ class PostCard extends StatelessWidget {
                   ),
                 ),
 
+                if (isPinned)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4, right: 4),
+                    child: Tooltip(
+                      message: 'Im Profil fixiert',
+                      child: Icon(
+                        Icons.push_pin,
+                        size: 18,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                    ),
+                  ),
                 if (isOwner || onHidePost != null || onReportPost != null)
                   PopupMenuButton<String>(
                     tooltip: 'Beitragsoptionen',
@@ -118,35 +136,54 @@ class PostCard extends StatelessWidget {
                         await _showEditDialog(context);
                       } else if (value == 'delete') {
                         await _showDeleteDialog(context);
+                      } else if (value == 'pin') {
+                        onTogglePin?.call();
                       } else if (value == 'hide') {
                         onHidePost?.call();
                       } else if (value == 'report') {
                         onReportPost?.call();
                       }
                     },
+
                     itemBuilder: (context) {
                       if (isOwner) {
                         return [
-                          if (onHidePost != null)
-                            const PopupMenuItem(
-                              value: 'hide',
-                              child: Row(
-                                children: [
-                                  Icon(Icons.visibility_off_outlined),
-                                  SizedBox(width: 10),
-                                  Text('Beitrag verbergen'),
-                                ],
-                              ),
+                          const PopupMenuItem<String>(
+                            value: 'edit',
+                            child: Row(
+                              children: [
+                                Icon(Icons.edit_outlined),
+                                SizedBox(width: 10),
+                                Text('Beitrag bearbeiten'),
+                              ],
                             ),
-
-                          if (onReportPost != null)
-                            const PopupMenuItem(
-                              value: 'report',
+                          ),
+                          const PopupMenuItem<String>(
+                            value: 'delete',
+                            child: Row(
+                              children: [
+                                Icon(Icons.delete_outline),
+                                SizedBox(width: 10),
+                                Text('Beitrag löschen'),
+                              ],
+                            ),
+                          ),
+                          if (onTogglePin != null)
+                            PopupMenuItem<String>(
+                              value: 'pin',
                               child: Row(
                                 children: [
-                                  Icon(Icons.flag_outlined),
-                                  SizedBox(width: 10),
-                                  Text('Beitrag melden'),
+                                  Icon(
+                                    isPinned
+                                        ? Icons.push_pin
+                                        : Icons.push_pin_outlined,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Text(
+                                    isPinned
+                                        ? 'Fixierung aufheben'
+                                        : 'Im Profil fixieren',
+                                  ),
                                 ],
                               ),
                             ),
@@ -155,7 +192,7 @@ class PostCard extends StatelessWidget {
 
                       return [
                         if (onHidePost != null)
-                          const PopupMenuItem(
+                          const PopupMenuItem<String>(
                             value: 'hide',
                             child: Row(
                               children: [
@@ -165,9 +202,8 @@ class PostCard extends StatelessWidget {
                               ],
                             ),
                           ),
-
                         if (onReportPost != null)
-                          const PopupMenuItem(
+                          const PopupMenuItem<String>(
                             value: 'report',
                             child: Row(
                               children: [
@@ -233,10 +269,9 @@ class PostCard extends StatelessWidget {
                   gifUrl.trim(),
                   width: double.infinity,
                   fit: BoxFit.contain,
-                  semanticLabel:
-                      gifTitle.trim().isNotEmpty
-                          ? gifTitle.trim()
-                          : 'GIPHY GIF',
+                  semanticLabel: gifTitle.trim().isNotEmpty
+                      ? gifTitle.trim()
+                      : 'GIPHY GIF',
                   loadingBuilder: (context, child, loadingProgress) {
                     if (loadingProgress == null) return child;
 
@@ -298,7 +333,7 @@ class PostCard extends StatelessWidget {
     final controller = TextEditingController(text: text);
     bool saving = false;
 
-    await showDialog(
+    final route = DialogRoute<void>(
       context: parentContext,
       builder: (dialogContext) {
         return StatefulBuilder(
@@ -314,59 +349,56 @@ class PostCard extends StatelessWidget {
               ),
               actions: [
                 TextButton(
-                  onPressed:
-                      saving ? null : () => Navigator.of(dialogContext).pop(),
+                  onPressed: saving
+                      ? null
+                      : () => Navigator.of(dialogContext).pop(),
                   child: const Text('Abbrechen'),
                 ),
                 ElevatedButton(
-                  onPressed:
-                      saving
-                          ? null
-                          : () async {
-                            final newText = controller.text.trim();
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          final newText = controller.text.trim();
 
-                            if (newText.isEmpty) {
+                          if (newText.isEmpty) {
+                            ScaffoldMessenger.of(parentContext).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Der Beitrag darf nicht leer sein.',
+                                ),
+                              ),
+                            );
+                            return;
+                          }
+
+                          try {
+                            setState(() => saving = true);
+
+                            await parentContext.read<FeedProvider>().updatePost(
+                              postId,
+                              newText,
+                            );
+
+                            if (parentContext.mounted) {
+                              Navigator.of(dialogContext).pop();
                               ScaffoldMessenger.of(parentContext).showSnackBar(
                                 const SnackBar(
-                                  content: Text(
-                                    'Der Beitrag darf nicht leer sein.',
-                                  ),
+                                  content: Text('Beitrag wurde bearbeitet.'),
                                 ),
                               );
-                              return;
                             }
-
-                            try {
-                              setState(() => saving = true);
-
-                              await parentContext
-                                  .read<FeedProvider>()
-                                  .updatePost(postId, newText);
-
-                              if (parentContext.mounted) {
-                                Navigator.of(dialogContext).pop();
-                                ScaffoldMessenger.of(
-                                  parentContext,
-                                ).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Beitrag wurde bearbeitet.'),
-                                  ),
-                                );
-                              }
-                            } catch (e) {
-                              if (parentContext.mounted) {
-                                ScaffoldMessenger.of(
-                                  parentContext,
-                                ).showSnackBar(
-                                  SnackBar(content: Text('Fehler: $e')),
-                                );
-                              }
-                            } finally {
-                              if (stateContext.mounted) {
-                                setState(() => saving = false);
-                              }
+                          } catch (e) {
+                            if (parentContext.mounted) {
+                              ScaffoldMessenger.of(parentContext).showSnackBar(
+                                SnackBar(content: Text('Fehler: $e')),
+                              );
                             }
-                          },
+                          } finally {
+                            if (stateContext.mounted) {
+                              setState(() => saving = false);
+                            }
+                          }
+                        },
                   child: const Text('Speichern'),
                 ),
               ],
@@ -375,11 +407,14 @@ class PostCard extends StatelessWidget {
         );
       },
     );
-
+    await Navigator.of(parentContext, rootNavigator: true).push(route);
+    await route.completed;
     controller.dispose();
   }
 
   Future<void> _showDeleteDialog(BuildContext context) async {
+    final feedProvider = context.read<FeedProvider>();
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
@@ -403,7 +438,7 @@ class PostCard extends StatelessWidget {
     if (confirmed != true) return;
 
     try {
-      await context.read<FeedProvider>().deletePost(postId);
+      await feedProvider.deletePost(postId);
 
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -412,9 +447,8 @@ class PostCard extends StatelessWidget {
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Fehler: $e')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Fehler: $e')));
       }
     }
   }

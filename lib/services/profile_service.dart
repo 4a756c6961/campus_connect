@@ -45,14 +45,17 @@ class ProfileService {
         .child(user.uid)
         .child('profile.jpg');
 
-    await storageRef.putFile(imageFile);
+    await storageRef.putFile(
+      imageFile,
+      SettableMetadata(contentType: 'image/jpeg'),
+    );
 
     final downloadUrl = await storageRef.getDownloadURL();
 
-    await _firestore.collection('users').doc(user.uid).set({
+    await _firestore.collection('users').doc(user.uid).update({
       'photoUrl': downloadUrl,
       'updatedAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+    });
 
     return downloadUrl;
   }
@@ -72,7 +75,12 @@ class ProfileService {
 
     if (photoUrl != null && photoUrl.isNotEmpty) {
       try {
-        final imageRef = _storage.refFromURL(photoUrl);
+        final imageRef = _storage
+            .ref()
+            .child('profile_images')
+            .child(user.uid)
+            .child('profile.jpg');
+
         await imageRef.delete();
       } on FirebaseException catch (e) {
         if (e.code != 'object-not-found') {
@@ -101,6 +109,11 @@ class ProfileService {
 
     final userDocRef = _firestore.collection('users').doc(user.uid);
     final userDoc = await userDocRef.get();
+
+    if (!userDoc.exists) {
+      throw StateError('Das Benutzerprofil existiert nicht.');
+    }
+
     final data = userDoc.data();
 
     final trimmedDisplayName = displayName.trim();
@@ -117,14 +130,13 @@ class ProfileService {
       cohort: trimmedCohort,
     );
 
-    await userDocRef.set({
+    await userDocRef.update({
       'displayName': trimmedDisplayName,
       'bio': trimmedBio,
       'location': trimmedLocation,
       'cohort': trimmedCohort,
-      'email': user.email,
       'updatedAt': FieldValue.serverTimestamp(),
       'searchTerms': searchTerms,
-    }, SetOptions(merge: true));
+    });
   }
 }
