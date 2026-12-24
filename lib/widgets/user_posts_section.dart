@@ -53,15 +53,15 @@ class UserPostsSection extends StatelessWidget {
   Map<String, String> _readGifData(Map<String, dynamic> postData) {
     final gifRaw = postData['gif'];
 
-    final gifData =
-        gifRaw is Map ? Map<String, dynamic>.from(gifRaw) : <String, dynamic>{};
+    final gifData = gifRaw is Map
+        ? Map<String, dynamic>.from(gifRaw)
+        : <String, dynamic>{};
 
     final selectedGifRaw = postData['selectedGif'];
 
-    final selectedGifData =
-        selectedGifRaw is Map
-            ? Map<String, dynamic>.from(selectedGifRaw)
-            : <String, dynamic>{};
+    final selectedGifData = selectedGifRaw is Map
+        ? Map<String, dynamic>.from(selectedGifRaw)
+        : <String, dynamic>{};
 
     String nestedImageUrl = '';
 
@@ -144,11 +144,10 @@ class UserPostsSection extends StatelessWidget {
         return;
       }
 
-      final existingLegacyLikes =
-          await likesCollection
-              .where('userId', isEqualTo: currentUser.uid)
-              .limit(1)
-              .get();
+      final existingLegacyLikes = await likesCollection
+          .where('userId', isEqualTo: currentUser.uid)
+          .limit(1)
+          .get();
 
       if (existingLegacyLikes.docs.isNotEmpty) {
         await existingLegacyLikes.docs.first.reference.delete();
@@ -195,18 +194,16 @@ class UserPostsSection extends StatelessWidget {
 
       // Alle eigenen Beiträge laden, um die Anzahl
       // der bereits fixierten Beiträge zu prüfen.
-      final userPostsSnapshot =
-          await FirebaseFirestore.instance
-              .collection('posts')
-              .where('userId', isEqualTo: currentUser.uid)
-              .get();
+      final userPostsSnapshot = await FirebaseFirestore.instance
+          .collection('posts')
+          .where('userId', isEqualTo: currentUser.uid)
+          .get();
 
-      final pinnedPostsCount =
-          userPostsSnapshot.docs.where((document) {
-            final data = document.data();
+      final pinnedPostsCount = userPostsSnapshot.docs.where((document) {
+        final data = document.data();
 
-            return data['pinnedAt'] is Timestamp;
-          }).length;
+        return data['pinnedAt'] is Timestamp;
+      }).length;
 
       // Maximal drei fixierte Beiträge erlauben.
       if (pinnedPostsCount >= 3) {
@@ -247,35 +244,32 @@ class UserPostsSection extends StatelessWidget {
   }) {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder:
-            (_) => FeedCommentsScreen(
-              postId: postId,
-              postText: text,
-              authorName: authorName,
-              authorPhotoUrl: authorPhotoUrl,
-              createdAt: createdAt,
-              authorUserId: authorUserId,
-            ),
+        builder: (_) => FeedCommentsScreen(
+          postId: postId,
+          postText: text,
+          authorName: authorName,
+          authorPhotoUrl: authorPhotoUrl,
+          createdAt: createdAt,
+          authorUserId: authorUserId,
+        ),
       ),
     );
   }
 
   void _openTagFilter(BuildContext context, String tag) {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute(builder: (_) => TagFilterScreen(tag: tag)));
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => TagFilterScreen(tag: tag)));
   }
 
   @override
   Widget build(BuildContext context) {
     final currentUser = FirebaseAuth.instance.currentUser;
 
-    final postsStream =
-        FirebaseFirestore.instance
-            .collection('posts')
-            .where('userId', isEqualTo: userId)
-            .orderBy('createdAt', descending: true)
-            .snapshots();
+    final postsStream = FirebaseFirestore.instance
+        .collection('posts')
+        .where('userId', isEqualTo: userId)
+        .orderBy('createdAt', descending: true)
+        .snapshots();
 
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: postsStream,
@@ -284,7 +278,8 @@ class UserPostsSection extends StatelessWidget {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: Theme.of(context).textTheme.titleLarge),
+              if (title.isNotEmpty)
+                Text(title, style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 12),
               const Text(
                 'Beiträge konnten nicht geladen werden.',
@@ -298,7 +293,8 @@ class UserPostsSection extends StatelessWidget {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: Theme.of(context).textTheme.titleLarge),
+              if (title.isNotEmpty)
+                Text(title, style: Theme.of(context).textTheme.titleLarge),
               const Center(
                 child: Padding(
                   padding: EdgeInsets.all(24),
@@ -345,7 +341,8 @@ class UserPostsSection extends StatelessWidget {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: Theme.of(context).textTheme.titleLarge),
+              if (title.isNotEmpty)
+                Text(title, style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 12),
               const Row(
                 children: [
@@ -361,7 +358,8 @@ class UserPostsSection extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: Theme.of(context).textTheme.titleLarge),
+            if (title.isNotEmpty)
+              Text(title, style: Theme.of(context).textTheme.titleLarge),
 
             const SizedBox(height: 12),
 
@@ -382,8 +380,9 @@ class UserPostsSection extends StatelessWidget {
                 final text = (data['text'] ?? '').toString();
 
                 final createdAtRaw = data['createdAt'];
-                final createdAt =
-                    createdAtRaw is Timestamp ? createdAtRaw : null;
+                final createdAt = createdAtRaw is Timestamp
+                    ? createdAtRaw
+                    : null;
 
                 final editedAtRaw = data['editedAt'];
                 final editedAt = editedAtRaw is Timestamp ? editedAtRaw : null;
@@ -420,10 +419,9 @@ class UserPostsSection extends StatelessWidget {
                   builder: (context, likesSnapshot) {
                     final likeDocuments = likesSnapshot.data?.docs ?? [];
 
-                    final likeCount =
-                        likesSnapshot.hasData
-                            ? likeDocuments.length
-                            : storedLikeCount;
+                    final likeCount = likesSnapshot.hasData
+                        ? likeDocuments.length
+                        : storedLikeCount;
 
                     final hasLiked = _hasCurrentUserLiked(
                       likeDocuments,
@@ -433,10 +431,9 @@ class UserPostsSection extends StatelessWidget {
                     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
                       stream: _subcollectionStream(post.id, 'comments'),
                       builder: (context, commentsSnapshot) {
-                        final commentCount =
-                            commentsSnapshot.hasData
-                                ? commentsSnapshot.data!.docs.length
-                                : storedCommentCount;
+                        final commentCount = commentsSnapshot.hasData
+                            ? commentsSnapshot.data!.docs.length
+                            : storedCommentCount;
 
                         return PostCard(
                           postId: post.id,
@@ -457,16 +454,15 @@ class UserPostsSection extends StatelessWidget {
                             _toggleLike(context, post.id);
                           },
                           isPinned: isPinned,
-                          onTogglePin:
-                              currentUser?.uid == authorUserId
-                                  ? () {
-                                    _togglePin(
-                                      context: context,
-                                      postId: post.id,
-                                      isPinned: isPinned,
-                                    );
-                                  }
-                                  : null,
+                          onTogglePin: currentUser?.uid == authorUserId
+                              ? () {
+                                  _togglePin(
+                                    context: context,
+                                    postId: post.id,
+                                    isPinned: isPinned,
+                                  );
+                                }
+                              : null,
                           onOpenComments: () {
                             _openComments(
                               context: context,

@@ -208,6 +208,29 @@ async function deleteAuthUser(uid: string): Promise<void> {
   }
 }
 
+async function deactivateLedGroups(uid: string): Promise<void> {
+  const groups = await db.collection("groups")
+    .where("leaderUid", "==", uid)
+    .get();
+
+  for (const group of groups.docs) {
+    await db.runTransaction(async (transaction) => {
+      const currentGroup = await transaction.get(group.ref);
+
+      // Eine zwischenzeitlich übertragene Gruppe bleibt aktiv.
+      if (currentGroup.get("leaderUid") !== uid) {
+        return;
+      }
+
+      transaction.update(group.ref, {
+        status: "inactive",
+        leaderUid: null,
+      });
+      transaction.delete(group.ref.collection("members").doc(uid));
+    });
+  }
+}
+
 async function deleteUserPosts(uid: string): Promise<number> {
   const postsSnapshot = await db
     .collection("posts")
@@ -314,6 +337,7 @@ export const deleteAccount = onCall(async (request) => {
   // Erst nach erfolgreicher
   // Transaction Follow-Beziehungen,
   //  likes und Kommentare bereinigen.
+  await deactivateLedGroups(uid);
   await deleteFollowRelationships(uid);
   await deleteUserInteractions("likes", uid);
   await deleteUserInteractions("comments", uid);

@@ -1,3 +1,4 @@
+import 'package:campus_connect/screens/groups_screen.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -131,6 +132,14 @@ class SettingsScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          ListTile(
+            leading: const Icon(Icons.groups_outlined),
+            title: const Text('Gruppen entdecken'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const GroupsScreen()),
+            ),
+          ),
           Text('Darstellung', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 12),
 

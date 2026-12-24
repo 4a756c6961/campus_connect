@@ -1,3 +1,4 @@
+import 'package:campus_connect/screens/groups_screen.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -95,9 +96,8 @@ class _ProfilScreenState extends State<ProfilScreen> {
     } catch (error) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Fehler beim Löschen: $error')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Fehler beim Löschen: $error')));
     } finally {
       if (mounted) {
         setState(() {
@@ -120,11 +120,10 @@ class _ProfilScreenState extends State<ProfilScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Mein Profil')),
       body: StreamBuilder<DocumentSnapshot>(
-        stream:
-            FirebaseFirestore.instance
-                .collection('users')
-                .doc(user.uid)
-                .snapshots(),
+        stream: FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .snapshots(),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
@@ -145,12 +144,11 @@ class _ProfilScreenState extends State<ProfilScreen> {
           final location = (data?['location'] ?? '').toString();
           final cohort = (data?['cohort'] ?? '').toString();
 
-          final initial =
-              displayName.trim().isNotEmpty
-                  ? displayName.trim().characters.first.toUpperCase()
-                  : email.trim().isNotEmpty
-                  ? email.trim().characters.first.toUpperCase()
-                  : '?';
+          final initial = displayName.trim().isNotEmpty
+              ? displayName.trim().characters.first.toUpperCase()
+              : email.trim().isNotEmpty
+              ? email.trim().characters.first.toUpperCase()
+              : '?';
 
           return SafeArea(
             child: SingleChildScrollView(
@@ -165,8 +163,9 @@ class _ProfilScreenState extends State<ProfilScreen> {
                 children: [
                   CircleAvatar(
                     radius: 40,
-                    backgroundImage:
-                        photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
+                    backgroundImage: photoUrl.isNotEmpty
+                        ? NetworkImage(photoUrl)
+                        : null,
                     child: photoUrl.isEmpty ? Text(initial) : null,
                   ),
 
@@ -178,40 +177,36 @@ class _ProfilScreenState extends State<ProfilScreen> {
                     runSpacing: 4,
                     children: [
                       TextButton.icon(
-                        onPressed:
-                            _isUploading || _isDeleting
-                                ? null
-                                : _pickAndUploadProfileImage,
-                        icon:
-                            _isUploading
-                                ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                                : const Icon(Icons.camera_alt),
+                        onPressed: _isUploading || _isDeleting
+                            ? null
+                            : _pickAndUploadProfileImage,
+                        icon: _isUploading
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.camera_alt),
                         label: Text(
                           _isUploading ? 'Lade hoch...' : 'Profilbild ändern',
                         ),
                       ),
                       if (photoUrl.isNotEmpty)
                         TextButton.icon(
-                          onPressed:
-                              _isUploading || _isDeleting
-                                  ? null
-                                  : _confirmDeleteProfileImage,
-                          icon:
-                              _isDeleting
-                                  ? const SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                  : const Icon(Icons.delete_outline),
+                          onPressed: _isUploading || _isDeleting
+                              ? null
+                              : _confirmDeleteProfileImage,
+                          icon: _isDeleting
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.delete_outline),
                           label: Text(
                             _isDeleting ? 'Lösche...' : 'Profilbild löschen',
                           ),
@@ -248,13 +243,12 @@ class _ProfilScreenState extends State<ProfilScreen> {
                     onPressed: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(
-                          builder:
-                              (_) => EditProfileScreen(
-                                currentDisplayName: displayName,
-                                currentBio: bio,
-                                currentLocation: location,
-                                currentCohort: cohort,
-                              ),
+                          builder: (_) => EditProfileScreen(
+                            currentDisplayName: displayName,
+                            currentBio: bio,
+                            currentLocation: location,
+                            currentCohort: cohort,
+                          ),
                         ),
                       );
                     },
@@ -278,11 +272,32 @@ class _ProfilScreenState extends State<ProfilScreen> {
 
                   const SizedBox(height: 48),
 
-                  SizedBox(
-                    width: double.infinity,
-                    child: UserPostsSection(
-                      userId: user.uid,
-                      title: 'Meine Beiträge',
+                  DefaultTabController(
+                    length: 2,
+                    child: Builder(
+                      builder: (context) {
+                        final tabs = DefaultTabController.of(context);
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const TabBar(
+                              tabs: [
+                                Tab(text: 'Meine Beiträge'),
+                                Tab(text: 'Meine Gruppen'),
+                              ],
+                            ),
+                            ListenableBuilder(
+                              listenable: tabs,
+                              builder: (context, _) => tabs.index == 0
+                                  ? UserPostsSection(
+                                      userId: user.uid,
+                                      title: '',
+                                    )
+                                  : MyGroupsSection(userId: user.uid),
+                            ),
+                          ],
+                        );
+                      },
                     ),
                   ),
                 ],
