@@ -1,8 +1,10 @@
+import 'package:campus_connect/screens/groups_screen.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../services/notification_service.dart';
+
 import 'package:campus_connect/screens/visited_user_profile_screen.dart';
 
 class NotificationsScreen extends StatelessWidget {
@@ -42,85 +44,60 @@ class NotificationsScreen extends StatelessWidget {
             ),
         ],
       ),
-      body:
-          user == null
-              ? const Center(child: Text('Du bist nicht angemeldet.'))
-              : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                stream: _notificationService.getNotifications(user.uid),
-                builder: (context, snapshot) {
-                  if (snapshot.hasError) {
-                    return const Center(
-                      child: Text(
-                        'Die Benachrichtigungen konnten nicht geladen werden.',
-                      ),
-                    );
-                  }
-
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-
-                  final notifications = snapshot.data?.docs ?? [];
-
-                  if (notifications.isEmpty) {
-                    return const _EmptyNotificationsView();
-                  }
-
-                  return ListView.separated(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: notifications.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 12),
-                    itemBuilder: (context, index) {
-                      final notification = notifications[index];
-                      final data = notification.data();
-
-                      return _NotificationCard(
-                        notificationId: notification.id,
-                        userId: user.uid,
-                        data: data,
-                        notificationService: _notificationService,
-                      );
-                    },
+      body: user == null
+          ? const Center(child: Text('Du bist nicht angemeldet.'))
+          : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+              stream: _notificationService.getNotifications(user.uid),
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return const Center(
+                    child: Text(
+                      'Die Benachrichtigungen konnten nicht geladen werden.',
+                    ),
                   );
-                },
-              ),
-    );
-  }
-}
+                }
 
-class _EmptyNotificationsView extends StatelessWidget {
-  const _EmptyNotificationsView();
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
 
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+                final notifications = snapshot.data?.docs ?? [];
 
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.notifications_none,
-              size: 72,
-              color: colorScheme.primary,
+                return ListView.separated(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: notifications.isEmpty
+                      ? 2
+                      : notifications.length + 1,
+                  separatorBuilder: (_, index) =>
+                      SizedBox(height: index == 0 ? 0 : 12),
+                  itemBuilder: (context, index) {
+                    if (index == 0) {
+                      return GroupRequestNotices(
+                        key: ValueKey(user.uid),
+                        userId: user.uid,
+                      );
+                    }
+                    if (notifications.isEmpty) {
+                      return const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 24),
+                        child: Center(
+                          child: Text('Keine weiteren Benachrichtigungen.'),
+                        ),
+                      );
+                    }
+                    final notification = notifications[index - 1];
+                    final data = notification.data();
+
+                    return _NotificationCard(
+                      notificationId: notification.id,
+                      userId: user.uid,
+                      data: data,
+                      notificationService: _notificationService,
+                    );
+                  },
+                );
+              },
             ),
-            const SizedBox(height: 20),
-            Text(
-              'Noch keine Benachrichtigungen',
-              style: Theme.of(context).textTheme.titleLarge,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Sobald jemand mit deinem Beitrag interagiert, erscheint hier eine Benachrichtigung.',
-              style: Theme.of(context).textTheme.bodyMedium,
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -184,16 +161,15 @@ class _NotificationCard extends StatelessWidget {
                 radius: 24,
                 backgroundImage:
                     senderPhotoUrl != null && senderPhotoUrl.isNotEmpty
-                        ? NetworkImage(senderPhotoUrl)
-                        : null,
-                child:
-                    senderPhotoUrl == null || senderPhotoUrl.isEmpty
-                        ? Text(
-                          senderName.isNotEmpty
-                              ? senderName[0].toUpperCase()
-                              : '?',
-                        )
-                        : null,
+                    ? NetworkImage(senderPhotoUrl)
+                    : null,
+                child: senderPhotoUrl == null || senderPhotoUrl.isEmpty
+                    ? Text(
+                        senderName.isNotEmpty
+                            ? senderName[0].toUpperCase()
+                            : '?',
+                      )
+                    : null,
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -203,8 +179,9 @@ class _NotificationCard extends StatelessWidget {
                     Text(
                       message,
                       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        fontWeight:
-                            isRead ? FontWeight.normal : FontWeight.bold,
+                        fontWeight: isRead
+                            ? FontWeight.normal
+                            : FontWeight.bold,
                       ),
                     ),
                     const SizedBox(height: 6),

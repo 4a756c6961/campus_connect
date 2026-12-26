@@ -433,9 +433,69 @@ async function seedFirestore(): Promise<void> {
     },
   );
 }
+async function seedGroupsForAccountDeletion(): Promise<void> {
+  const batch = db.batch();
+
+  for (const {id, name, leaderUid} of [
+    {
+      id: "seed-group-deactivate",
+      name: "Seed: Gruppe wird deaktiviert",
+      leaderUid: normalUid,
+    },
+    {
+      id: "seed-group-transferred",
+      name: "Seed: Gruppe mit übertragener Leitung",
+      leaderUid: admin2Uid,
+    },
+  ]) {
+    const group = db.collection("groups").doc(id);
+
+    batch.set(group, {
+      name,
+      description: "Testdaten für die Kontolöschung im Emulator.",
+      leaderUid,
+      type: "open",
+      status: "active",
+      createdAt: FieldValue.serverTimestamp(),
+    });
+
+    batch.set(group.collection("members").doc(admin2Uid), {
+      userId: admin2Uid,
+      role: "moderator",
+      joinedAt: FieldValue.serverTimestamp(),
+    });
+
+    const departingMember = group.collection("members").doc(normalUid);
+    if (leaderUid === normalUid) {
+      batch.set(departingMember, {
+        userId: normalUid,
+        role: "member",
+        joinedAt: FieldValue.serverTimestamp(),
+      });
+    } else {
+      // Die bisherige Leitung hat die Gruppe nach der Übergabe verlassen.
+      batch.delete(departingMember);
+    }
+
+    batch.set(group.collection("posts").doc("seed-post"), {
+      userId: admin2Uid,
+      text: "Dieser Beitrag soll nach der Kontolöschung erhalten bleiben.",
+      createdAt: FieldValue.serverTimestamp(),
+    });
+  }
+
+  await batch.commit();
+}
+
 async function main(): Promise<void> {
   await resetAuthUsers();
   await seedFirestore();
+
+  if (process.argv.includes("--groups")) {
+    await seedGroupsForAccountDeletion();
+    console.log("Gruppentest: normal@test.de löschen und beide Gruppen");
+    console.log("anschließend als admin2@test.de prüfen.");
+  }
 
   console.log("✅ Firebase Emulator erfolgreich vorbereitet.");
   console.log("Normal User: normal@test.de");

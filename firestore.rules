@@ -203,6 +203,228 @@ match /hiddenPosts/{postId} {
 }
 
 
+    match /{path=**}/members/{uid} {
+      allow list: if signedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    match /{path=**}/joinRequests/{uid} {
+      allow list: if signedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    match /groups/{groupId} {
+      function groupPath() {
+        return /databases/$(database)/documents/groups/$(groupId);
+      }
+
+      function memberPath(uid) {
+        return /databases/$(database)/documents/groups/$(groupId)/members/$(uid);
+      }
+
+      function joinRequestPath(uid) {
+        return /databases/$(database)/documents/groups/$(groupId)/joinRequests/$(uid);
+      }
+
+      function group() {
+        return get(groupPath()).data;
+      }
+
+      function isMember() {
+        return exists(memberPath(request.auth.uid));
+      }
+
+      function canReadGroupContent() {
+        return signedIn() && (
+          (group().status == 'active' && group().type == 'open')
+          || isMember()
+        );
+      }
+
+      function isActiveLeader() {
+        return group().status == 'active'
+          && group().leaderUid == request.auth.uid;
+      }
+
+      function canModerate() {
+        return group().status == 'active' && (
+          group().leaderUid == request.auth.uid
+          || get(memberPath(request.auth.uid)).data.role == 'moderator'
+        );
+      }
+
+      function validDetails(data) {
+        return data.name is string && data.name.size() > 0
+          && data.name.size() <= 100
+          && data.description is string && data.description.size() <= 2000;
+      }
+
+      function validMembership(data, uid) {
+        return data.keys().hasOnly(['role', 'joinedAt', 'userId'])
+          && data.userId == uid && data.role == 'member'
+          && data.joinedAt == request.time;
+      }
+
+      function canBecomeGroupLeader(uid) {
+        let profile = /databases/$(database)/documents/users/$(uid);
+        return exists(profile)
+          && get(profile).data.get('accountStatus', '') != 'deleting';
+      }
+
+      function validTransfer() {
+        let nextLeader = request.resource.data.leaderUid;
+        return request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['leaderUid'])
+          && nextLeader is string
+          && nextLeader != request.auth.uid
+          && canBecomeGroupLeader(nextLeader)
+          && get(memberPath(nextLeader)).data.role == 'moderator'
+          && getAfter(memberPath(nextLeader)).data.role == 'moderator'
+          && getAfter(memberPath(request.auth.uid)).data.role == 'moderator';
+      }
+
+      allow get, list: if signedIn()
+        && (resource.data.status == 'active' || isMember());
+
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'name', 'description', 'type', 'status', 'leaderUid', 'createdAt'
+        ])
+        && validDetails(request.resource.data)
+        && request.resource.data.type in ['open', 'closed']
+        && request.resource.data.status == 'active'
+        && request.resource.data.leaderUid == request.auth.uid
+        && canBecomeGroupLeader(request.auth.uid)
+        && request.resource.data.createdAt == request.time
+        && validMembership(getAfter(memberPath(request.auth.uid)).data, request.auth.uid);
+
+      allow update: if signedIn() && isActiveLeader() && (
+        (request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['name', 'description']) && validDetails(request.resource.data))
+        || validTransfer()
+      );
+
+      match /members/{uid} {
+        allow get: if isOwner(uid) || canReadGroupContent();
+        allow list: if canReadGroupContent();
+
+        function joinsOpenGroupOrCreatesGroup() {
+          return request.auth.uid == uid && (
+            (!exists(groupPath())
+              && getAfter(groupPath()).data.leaderUid == uid
+              && getAfter(groupPath()).data.status == 'active')
+            || (group().status == 'active' && group().type == 'open')
+          );
+        }
+
+        function admitsApplicant() {
+          return group().type == 'closed' && canModerate()
+            && exists(joinRequestPath(uid))
+            && !existsAfter(joinRequestPath(uid));
+        }
+
+        allow create: if signedIn()
+          && validMembership(request.resource.data, uid)
+          && (joinsOpenGroupOrCreatesGroup() || admitsApplicant());
+
+        allow update: if signedIn() && isActiveLeader()
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['role'])
+          && request.resource.data.role in ['member', 'moderator']
+          && (
+            uid != group().leaderUid
+            || (request.resource.data.role == 'moderator'
+              && getAfter(groupPath()).data.leaderUid != uid)
+          )
+          && (
+            getAfter(groupPath()).data.leaderUid == group().leaderUid
+            || uid == group().leaderUid
+          );
+
+        allow delete: if isOwner(uid) && group().leaderUid != uid;
+      }
+
+      match /joinRequests/{uid} {
+        allow get: if signedIn() && (isOwner(uid) || canModerate());
+        allow list: if signedIn() && canModerate();
+
+        allow create: if isOwner(uid) && group().status == 'active'
+          && group().type == 'closed' && !isMember()
+          && request.resource.data.keys().hasOnly(['createdAt', 'userId', 'displayName'])
+          && (!('displayName' in request.resource.data)
+            || (request.resource.data.displayName is string
+              && request.resource.data.displayName == request.auth.token.get('name', null)))
+          && request.resource.data.userId == uid
+          && request.resource.data.createdAt == request.time;
+
+        allow delete: if signedIn() && (isOwner(uid) || canModerate());
+      }
+
+      match /posts/{postId} {
+        function canWritePost() {
+          return signedIn() && group().status == 'active' && isMember();
+        }
+
+        function validText(data) {
+          return data.text is string && data.text.size() > 0
+            && data.text.size() <= 5000;
+        }
+
+        allow get, list: if canReadGroupContent();
+
+        allow create: if canWritePost()
+          && request.resource.data.keys().hasOnly(['userId', 'text', 'createdAt'])
+          && request.resource.data.userId == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && validText(request.resource.data);
+
+        allow update: if canWritePost() && isOwner(resource.data.userId)
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['text', 'editedAt'])
+          && request.resource.data.editedAt == request.time
+          && validText(request.resource.data);
+
+        allow delete: if canWritePost() && isOwner(resource.data.userId);
+
+        function canReadInteractions() {
+          return canReadGroupContent() && postExists();
+        }
+
+        function postExists() {
+          return exists(/databases/$(database)/documents/groups/$(groupId)/posts/$(postId));
+        }
+
+        function canAddInteraction() {
+          return canWritePost()
+            && existsAfter(/databases/$(database)/documents/groups/$(groupId)/posts/$(postId));
+        }
+
+        match /likes/{uid} {
+          allow get, list: if canReadInteractions();
+
+          allow create: if canAddInteraction()
+            && isOwner(uid)
+            && request.resource.data.keys().hasOnly(['userId'])
+            && request.resource.data.userId == uid;
+
+          allow delete: if isOwner(uid);
+        }
+
+        match /comments/{commentId} {
+          allow get, list: if canReadInteractions();
+
+          allow create: if canAddInteraction()
+            && request.resource.data.keys().hasOnly(['userId', 'text', 'createdAt'])
+            && request.resource.data.userId == request.auth.uid
+            && request.resource.data.createdAt == request.time
+            && request.resource.data.text is string
+            && request.resource.data.text.size() > 0
+            && request.resource.data.text.size() <= 1000;
+
+          allow delete: if isOwner(resource.data.userId)
+            || (signedIn() && canModerate());
+        }
+      }
+    }
+
     match /posts/{postId} {
       allow read: if signedIn();
 
